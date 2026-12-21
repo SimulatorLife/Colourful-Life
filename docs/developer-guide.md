@@ -140,7 +140,8 @@ change behaviour without touching source:
 - `COLOURFUL_LIFE_DECAY_MAX_AGE` caps how long the decay reservoir persists
   before fully dissipating.
 - `COLOURFUL_LIFE_COMBAT_TERRITORY_EDGE_FACTOR` tempers or emphasises territorial
-  advantage in combat. Values outside 0–1 are clamped back to the default.
+  advantage in combat. Values outside 0–1 clamp to the nearest bound (`0` or `1`),
+  while non-finite values fall back to the default.
 
 **Telemetry and dashboards**
 
@@ -170,8 +171,10 @@ change behaviour without touching source:
   resilience genes, and environmental pressure, so this override bounds the
   minimum while the emergent system still honours genome-preferred delays.
 
-Non-finite or out-of-range values are ignored and fall back to the defaults
-resolved in [`src/config.js`](../src/config.js). Overlays pull the sanitised
+Non-finite values fall back to the defaults resolved in
+[`src/config.js`](../src/config.js). Out-of-range values are sanitised per
+override: bounded knobs clamp into their documented range while the rest fall
+back to the default. Overlays pull the sanitised
 values so UI telemetry reflects whichever configuration is active. The README's
 [configuration overview](../README.md#configuration-overrides) lists the same
 variables for quick reference during onboarding.

@@ -372,6 +372,8 @@ export const CONSUMPTION_DENSITY_PENALTY = resolveConsumptionDensityPenalty(); /
  * Resolves how much territorial advantage influences combat odds. Environment
  * overrides let deployments emphasise home-ground bonuses or flatten the
  * effect entirely while keeping the final factor within the 0..1 range.
+ * Out-of-range overrides clamp to the nearest bound rather than reverting to
+ * the default, so an extreme value still selects an explicit edge strength.
  *
  * @param {Record<string, string | undefined>} [env=RUNTIME_ENV]
  *   Environment-like object to inspect. Defaults to `process.env` when
