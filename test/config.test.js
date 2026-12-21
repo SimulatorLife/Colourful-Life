@@ -74,6 +74,51 @@ test("resolveConsumptionDensityPenalty falls back when override is invalid", asy
   );
 });
 
+test("COMBAT_TERRITORY_EDGE_FACTOR exposes the environment-aware default", async () => {
+  const { COMBAT_TERRITORY_EDGE_FACTOR } = await configModulePromise;
+
+  assert.is(COMBAT_TERRITORY_EDGE_FACTOR, 0.25);
+});
+
+test("resolveCombatTerritoryEdgeFactor respects overrides", async () => {
+  const { resolveCombatTerritoryEdgeFactor } = await configModulePromise;
+
+  assert.is(
+    resolveCombatTerritoryEdgeFactor({
+      COLOURFUL_LIFE_COMBAT_TERRITORY_EDGE_FACTOR: "0.6",
+    }),
+    0.6,
+  );
+});
+
+test("resolveCombatTerritoryEdgeFactor clamps out-of-range overrides to the nearest bound", async () => {
+  const { resolveCombatTerritoryEdgeFactor } = await configModulePromise;
+
+  assert.is(
+    resolveCombatTerritoryEdgeFactor({
+      COLOURFUL_LIFE_COMBAT_TERRITORY_EDGE_FACTOR: "5",
+    }),
+    1,
+  );
+  assert.is(
+    resolveCombatTerritoryEdgeFactor({
+      COLOURFUL_LIFE_COMBAT_TERRITORY_EDGE_FACTOR: "-2",
+    }),
+    0,
+  );
+});
+
+test("resolveCombatTerritoryEdgeFactor falls back to the default for non-finite overrides", async () => {
+  const { resolveCombatTerritoryEdgeFactor } = await configModulePromise;
+
+  assert.is(
+    resolveCombatTerritoryEdgeFactor({
+      COLOURFUL_LIFE_COMBAT_TERRITORY_EDGE_FACTOR: "NaN",
+    }),
+    0.25,
+  );
+});
+
 test("decision telemetry is opt-in for simulation defaults", async () => {
   const { resolveSimulationDefaults } = await configModulePromise;
 

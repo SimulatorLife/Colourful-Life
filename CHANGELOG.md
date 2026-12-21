@@ -228,6 +228,13 @@ scripts/profile-energy.mjs`) lifted survivors from 135 → 137 and trimmed the
 - Realigned the Simulation Controls show/hide toggle by moving scrollbar
   gutter spacing into the scrollable body so its header button lines up with
   the other panel toggles.
+- Corrected the `COLOURFUL_LIFE_COMBAT_TERRITORY_EDGE_FACTOR` documentation to
+  match the shipped behaviour: out-of-range overrides clamp to the nearest
+  bound (`0` or `1`) instead of reverting to the default, and only non-finite
+  values fall back to the default. The README, developer guide, and resolver
+  JSDoc now state the same contract, and new regression tests pin it so future
+  code should follow the clamped-to-bound rule rather than the previously
+  documented fallback.
 
 ### Removed
 

@@ -54,7 +54,7 @@ Important: Do not open `index.html` directly via `file://`. ES module imports ar
 - `COLOURFUL_LIFE_DECAY_RELEASE_BASE` — Tunes the baseline amount of energy returned whenever decay releases stored reserves.
 - `COLOURFUL_LIFE_DECAY_RELEASE_RATE` — Scales how aggressively decay reservoirs release energy each tick.
 - `COLOURFUL_LIFE_DECAY_MAX_AGE` — Limits how long post-mortem energy lingers before dissipating.
-- `COLOURFUL_LIFE_COMBAT_TERRITORY_EDGE_FACTOR` — Scales territorial advantage in combat (values outside 0–1 are clamped to the default).
+- `COLOURFUL_LIFE_COMBAT_TERRITORY_EDGE_FACTOR` — Scales territorial advantage in combat (values outside 0–1 clamp to the nearest bound, while non-finite values fall back to the default).
 
 **Neural activity and evolution**
 
@@ -65,7 +65,7 @@ Important: Do not open `index.html` directly via `file://`. ES module imports ar
 - `COLOURFUL_LIFE_OFFSPRING_ENERGY_DEMAND_FRACTION` — Sets the fallback minimum energy fraction parents expect to invest when their DNA doesn't encode a preference, keeping gestation pressure tunable without editing genomes.
 - `COLOURFUL_LIFE_REPRODUCTION_COOLDOWN_BASE` — Establishes the minimum number of ticks parents must rest between births. The emergent cooldown stretches or relaxes from that floor based on parental energy investment, resilience, and recent environmental pressure, so you can bound recovery pacing without scripting it.
 
-Out-of-range values fall back to the defaults resolved in [`src/config.js`](src/config.js) so overlays remain aligned with the active configuration. The [developer guide](docs/developer-guide.md#configuration-overrides) walks through how these knobs interact during longer experiments, and the [architecture overview](docs/architecture-overview.md#energysystem) explains how the energy system consumes them during each tick.
+Values are sanitised before use: non-finite overrides fall back to the defaults resolved in [`src/config.js`](src/config.js), while out-of-range overrides either clamp into their documented range or fall back to the default, so overlays remain aligned with the active configuration. The [developer guide](docs/developer-guide.md#configuration-overrides) walks through how these knobs interact during longer experiments, and the [architecture overview](docs/architecture-overview.md#energysystem) explains how the energy system consumes them during each tick.
 
 ### Life event marker overlay
 
