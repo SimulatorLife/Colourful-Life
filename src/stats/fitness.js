@@ -1,4 +1,5 @@
 import { MAX_TILE_ENERGY } from "../config.js";
+import { isCellLike } from "../utils/cell.js";
 import { clamp } from "../utils/math.js";
 
 function resolveMaxTileEnergy(candidate) {
@@ -16,12 +17,20 @@ function resolveMaxTileEnergy(candidate) {
  * age-based survival so the leaderboard highlights organisms that thrive across
  * multiple dimensions instead of a single metric.
  *
- * @param {import("../cell.js").default} cell - Cell being evaluated.
+ * @param {import("../cell.js").default|null|undefined} cell - Cell being
+ *   evaluated. Nullish cells yield a neutral score instead of throwing.
  * @param {number} [maxTileEnergy] - Optional override for the maximum tile
  *   energy. Falls back to {@link MAX_TILE_ENERGY} when omitted.
- * @returns {number} Fitness score used by the leaderboard.
+ * @returns {number} Fitness score used by the leaderboard. Returns `0` when
+ *   `cell` is nullish.
  */
 export function computeFitness(cell, maxTileEnergy) {
+  // Cells can be removed from the grid between snapshot passes, so treat a
+  // missing cell as a neutral score rather than dereferencing `undefined`.
+  if (!isCellLike(cell)) {
+    return 0;
+  }
+
   const maxEnergy = resolveMaxTileEnergy(maxTileEnergy);
 
   const fights = (cell.fightsWon - cell.fightsLost) * 0.5;
