@@ -4,6 +4,17 @@ import { approxEqual } from "./helpers/assertions.js";
 const computeFitnessModulePromise = import("../src/stats/fitness.js");
 const configModulePromise = import("../src/config.js");
 
+test("computeFitness returns a neutral score for missing cells", async () => {
+  const { computeFitness } = await computeFitnessModulePromise;
+
+  // These calls used to throw
+  // `TypeError: Cannot read properties of undefined (reading 'fightsWon')`.
+  assert.doesNotThrow(() => computeFitness(undefined));
+  assert.doesNotThrow(() => computeFitness(null));
+  assert.is(computeFitness(undefined), 0);
+  assert.is(computeFitness(null), 0);
+});
+
 test("computeFitness defaults to config maxTileEnergy", async () => {
   const [{ computeFitness }, { MAX_TILE_ENERGY }] = await Promise.all([
     computeFitnessModulePromise,
