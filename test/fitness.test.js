@@ -210,3 +210,54 @@ test("computeFitness caps opportunity pressure and rewards exploration", async (
 
   approxEqual(result, expected, 1e-9);
 });
+
+test("computeFitness applies caller-supplied weights", async () => {
+  const { computeFitness } = await computeFitnessModulePromise;
+  const cell = {
+    fightsWon: 2,
+    fightsLost: 0,
+    offspring: 0,
+    energy: 0,
+    age: 0,
+    lifespan: 100,
+  };
+
+  const result = computeFitness(cell, 10, { combat: 1 });
+
+  assert.is(result, 2);
+});
+
+test("computeFitness merges partial weight overrides with the defaults", async () => {
+  const { computeFitness } = await computeFitnessModulePromise;
+  const cell = {
+    fightsWon: 1,
+    fightsLost: 0,
+    offspring: 1,
+    energy: 0,
+    age: 0,
+    lifespan: 100,
+  };
+
+  const result = computeFitness(cell, 10, { offspring: 3 });
+
+  approxEqual(result, 0.5 + 3, 1e-9);
+});
+
+test("computeFitness ignores invalid weight overrides", async () => {
+  const { computeFitness } = await computeFitnessModulePromise;
+  const cell = {
+    fightsWon: 1,
+    fightsLost: 0,
+    offspring: 1,
+    energy: 0,
+    age: 0,
+    lifespan: 100,
+  };
+
+  const result = computeFitness(cell, 10, {
+    combat: -1,
+    offspring: Number.NaN,
+  });
+
+  approxEqual(result, 0.5 + 1.5, 1e-9);
+});

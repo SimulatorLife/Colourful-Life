@@ -85,6 +85,60 @@ const DEFAULT_MATE_DIVERSITY_SAMPLE_LIMIT = 5;
 // the engine internals.
 const DEFAULT_LEADERBOARD_SIZE = 5;
 
+// Fitness scoring coefficients. Each weight scales a single term of the
+// composite leaderboard score so deployments can retune what "fitness" rewards
+// without editing the scoring formula. The defaults reproduce the shipped
+// balance exactly, so leaving the environment untouched keeps prior results.
+export const DEFAULT_FITNESS_WEIGHTS = Object.freeze({
+  combat: 0.5,
+  offspring: 1.5,
+  energy: 1,
+  survival: 1,
+  diversity: 1.2,
+  adaptability: 0.4,
+  complementBase: 0.9,
+  complementDiversity: 0.35,
+  similarityPenalty: 0.6,
+  monotonyPenalty: 0.4,
+  complementPenalty: 0.2,
+  opportunityAlignmentBase: 0.6,
+  opportunityAlignmentDiversity: 0.2,
+  opportunityAlignmentPressure: 0.3,
+  opportunityNeglectBase: 0.5,
+  opportunityNeglectPressure: 0.3,
+  explorationBase: 0.2,
+  explorationDiversity: 0.25,
+  explorationComplement: 0.15,
+});
+
+// Environment variable backing each fitness weight. Keeping the mapping in one
+// table lets the resolver stay generic while the documentation lists the knobs
+// in the same order the score is composed.
+const FITNESS_WEIGHT_ENV_KEYS = Object.freeze({
+  combat: "COLOURFUL_LIFE_FITNESS_COMBAT_WEIGHT",
+  offspring: "COLOURFUL_LIFE_FITNESS_OFFSPRING_WEIGHT",
+  energy: "COLOURFUL_LIFE_FITNESS_ENERGY_WEIGHT",
+  survival: "COLOURFUL_LIFE_FITNESS_SURVIVAL_WEIGHT",
+  diversity: "COLOURFUL_LIFE_FITNESS_DIVERSITY_WEIGHT",
+  adaptability: "COLOURFUL_LIFE_FITNESS_ADAPTABILITY_WEIGHT",
+  complementBase: "COLOURFUL_LIFE_FITNESS_COMPLEMENT_BASE_WEIGHT",
+  complementDiversity: "COLOURFUL_LIFE_FITNESS_COMPLEMENT_DIVERSITY_WEIGHT",
+  similarityPenalty: "COLOURFUL_LIFE_FITNESS_SIMILARITY_PENALTY_WEIGHT",
+  monotonyPenalty: "COLOURFUL_LIFE_FITNESS_MONOTONY_PENALTY_WEIGHT",
+  complementPenalty: "COLOURFUL_LIFE_FITNESS_COMPLEMENT_PENALTY_WEIGHT",
+  opportunityAlignmentBase: "COLOURFUL_LIFE_FITNESS_OPPORTUNITY_ALIGNMENT_BASE_WEIGHT",
+  opportunityAlignmentDiversity:
+    "COLOURFUL_LIFE_FITNESS_OPPORTUNITY_ALIGNMENT_DIVERSITY_WEIGHT",
+  opportunityAlignmentPressure:
+    "COLOURFUL_LIFE_FITNESS_OPPORTUNITY_ALIGNMENT_PRESSURE_WEIGHT",
+  opportunityNeglectBase: "COLOURFUL_LIFE_FITNESS_OPPORTUNITY_NEGLECT_BASE_WEIGHT",
+  opportunityNeglectPressure:
+    "COLOURFUL_LIFE_FITNESS_OPPORTUNITY_NEGLECT_PRESSURE_WEIGHT",
+  explorationBase: "COLOURFUL_LIFE_FITNESS_EXPLORATION_BASE_WEIGHT",
+  explorationDiversity: "COLOURFUL_LIFE_FITNESS_EXPLORATION_DIVERSITY_WEIGHT",
+  explorationComplement: "COLOURFUL_LIFE_FITNESS_EXPLORATION_COMPLEMENT_WEIGHT",
+});
+
 export const LEADERBOARD_SIZE_DEFAULT = DEFAULT_LEADERBOARD_SIZE;
 export const LEADERBOARD_INTERVAL_MIN_MS = 100;
 const RUNTIME_ENV =
@@ -114,6 +168,34 @@ export function resolveMaxTileEnergy(env = RUNTIME_ENV) {
 }
 
 export const MAX_TILE_ENERGY = resolveMaxTileEnergy();
+
+/**
+ * Resolves the weights applied to each term of the composite fitness score.
+ * Environment overrides let deployments bias the leaderboard toward combat,
+ * reproduction, diversity, or exploration without editing the scoring formula,
+ * while the sanitizer rejects negative or non-finite values so an accidental
+ * override cannot invert a term or poison the score.
+ *
+ * @param {Record<string, string | undefined>} [env=RUNTIME_ENV]
+ *   Environment-like object to inspect. Defaults to `process.env` when
+ *   available so browser builds can safely skip the lookup.
+ * @returns {Readonly<Record<string, number>>} Resolved fitness weights.
+ */
+export function resolveFitnessWeights(env = RUNTIME_ENV) {
+  const weights = {};
+
+  for (const [key, fallback] of Object.entries(DEFAULT_FITNESS_WEIGHTS)) {
+    weights[key] = resolveEnvNumber(env, FITNESS_WEIGHT_ENV_KEYS[key], {
+      fallback,
+      min: 0,
+    });
+  }
+
+  return Object.freeze(weights);
+}
+
+export const FITNESS_WEIGHTS = resolveFitnessWeights();
+
 // Tuned baseline regeneration and diffusion keep crowd pressure meaningful while
 // still letting sparse regions recover enough to support exploration.
 /**

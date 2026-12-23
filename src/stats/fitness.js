@@ -1,4 +1,8 @@
-import { MAX_TILE_ENERGY } from "../config.js";
+import {
+  DEFAULT_FITNESS_WEIGHTS,
+  FITNESS_WEIGHTS,
+  MAX_TILE_ENERGY,
+} from "../config.js";
 import { clamp } from "../utils/math.js";
 
 function resolveMaxTileEnergy(candidate) {
@@ -7,6 +11,33 @@ function resolveMaxTileEnergy(candidate) {
   }
 
   return MAX_TILE_ENERGY;
+}
+
+/**
+ * Merges caller-supplied fitness weights over the shipped defaults so partial
+ * overrides stay usable and invalid values never poison the score.
+ *
+ * @param {Record<string, unknown> | null | undefined} candidate - Weight
+ *   overrides keyed by the names published in
+ *   {@link DEFAULT_FITNESS_WEIGHTS}.
+ * @returns {Readonly<Record<string, number>>} Effective fitness weights.
+ */
+function mergeFitnessWeights(candidate) {
+  if (!candidate || typeof candidate !== "object") {
+    return FITNESS_WEIGHTS;
+  }
+
+  const merged = { ...DEFAULT_FITNESS_WEIGHTS };
+
+  for (const key of Object.keys(DEFAULT_FITNESS_WEIGHTS)) {
+    const value = Number(candidate[key]);
+
+    if (Number.isFinite(value) && value >= 0) {
+      merged[key] = value;
+    }
+  }
+
+  return merged;
 }
 
 /**
@@ -19,15 +50,19 @@ function resolveMaxTileEnergy(candidate) {
  * @param {import("../cell.js").default} cell - Cell being evaluated.
  * @param {number} [maxTileEnergy] - Optional override for the maximum tile
  *   energy. Falls back to {@link MAX_TILE_ENERGY} when omitted.
+ * @param {Record<string, number>} [weights=FITNESS_WEIGHTS] - Optional
+ *   override for the scoring weights. Missing or invalid entries fall back to
+ *   the defaults resolved in `src/config.js`.
  * @returns {number} Fitness score used by the leaderboard.
  */
-export function computeFitness(cell, maxTileEnergy) {
+export function computeFitness(cell, maxTileEnergy, weights = FITNESS_WEIGHTS) {
   const maxEnergy = resolveMaxTileEnergy(maxTileEnergy);
+  const scoring = weights === FITNESS_WEIGHTS ? weights : mergeFitnessWeights(weights);
 
-  const fights = (cell.fightsWon - cell.fightsLost) * 0.5;
-  const offspring = (cell.offspring || 0) * 1.5;
-  const energyShare = maxEnergy > 0 ? cell.energy / maxEnergy : 0;
-  const survival = cell.lifespan ? cell.age / cell.lifespan : 0;
+  const fights = (cell.fightsWon - cell.fightsLost) * scoring.combat;
+  const offspring = (cell.offspring || 0) * scoring.offspring;
+  const energyShare = maxEnergy > 0 ? (cell.energy / maxEnergy) * scoring.energy : 0;
+  const survival = cell.lifespan ? (cell.age / cell.lifespan) * scoring.survival : 0;
 
   const attempts = Number.isFinite(cell.matingAttempts)
     ? Math.max(0, cell.matingAttempts)
@@ -74,17 +109,28 @@ export function computeFitness(cell, maxTileEnergy) {
   const opportunityPressure =
     attempts > 0 ? clamp(Math.min(1, opportunitySamples / attempts), 0, 1) : 0;
 
-  const diversityBonus = diversityRate * 1.2;
-  const adaptabilityBonus = successRate * 0.4;
-  const complementBonus = complementRate * (0.9 + diversityRate * 0.35);
-  const similarityDrag = penaltyRate * 0.6;
-  const monotonyDrag = monotonyRate * 0.4;
-  const complementDrag = (1 - complementRate) * penaltyRate * 0.2;
+  const diversityBonus = diversityRate * scoring.diversity;
+  const adaptabilityBonus = successRate * scoring.adaptability;
+  const complementBonus =
+    complementRate *
+    (scoring.complementBase + diversityRate * scoring.complementDiversity);
+  const similarityDrag = penaltyRate * scoring.similarityPenalty;
+  const monotonyDrag = monotonyRate * scoring.monotonyPenalty;
+  const complementDrag = (1 - complementRate) * penaltyRate * scoring.complementPenalty;
   const opportunityBonus =
-    opportunityAlignmentRate * (0.6 + diversityRate * 0.2 + opportunityPressure * 0.3);
-  const opportunityDrag = opportunityNeglectRate * (0.5 + opportunityPressure * 0.3);
+    opportunityAlignmentRate *
+    (scoring.opportunityAlignmentBase +
+      diversityRate * scoring.opportunityAlignmentDiversity +
+      opportunityPressure * scoring.opportunityAlignmentPressure);
+  const opportunityDrag =
+    opportunityNeglectRate *
+    (scoring.opportunityNeglectBase +
+      opportunityPressure * scoring.opportunityNeglectPressure);
   const explorationBonus =
-    opportunityPressure * (0.2 + diversityRate * 0.25 + complementRate * 0.15);
+    opportunityPressure *
+    (scoring.explorationBase +
+      diversityRate * scoring.explorationDiversity +
+      complementRate * scoring.explorationComplement);
 
   return (
     fights +

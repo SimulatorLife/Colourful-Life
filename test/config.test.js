@@ -571,3 +571,49 @@ test("resolveOffspringEnergyDemandFraction clamps invalid overrides", async () =
     0.22,
   );
 });
+
+test("FITNESS_WEIGHTS exposes the environment-aware defaults", async () => {
+  const { DEFAULT_FITNESS_WEIGHTS, FITNESS_WEIGHTS } = await configModulePromise;
+
+  assert.deepEqual(FITNESS_WEIGHTS, { ...DEFAULT_FITNESS_WEIGHTS });
+  assert.is(FITNESS_WEIGHTS.combat, 0.5);
+  assert.is(FITNESS_WEIGHTS.offspring, 1.5);
+  assert.is(FITNESS_WEIGHTS.diversity, 1.2);
+});
+
+test("resolveFitnessWeights respects overrides", async () => {
+  const { resolveFitnessWeights } = await configModulePromise;
+
+  const weights = resolveFitnessWeights({
+    COLOURFUL_LIFE_FITNESS_COMBAT_WEIGHT: "1.25",
+    COLOURFUL_LIFE_FITNESS_DIVERSITY_WEIGHT: "0",
+  });
+
+  assert.is(weights.combat, 1.25);
+  assert.is(weights.diversity, 0);
+  assert.is(weights.offspring, 1.5);
+});
+
+test("resolveFitnessWeights falls back when overrides are invalid", async () => {
+  const { DEFAULT_FITNESS_WEIGHTS, resolveFitnessWeights } = await configModulePromise;
+
+  const weights = resolveFitnessWeights({
+    COLOURFUL_LIFE_FITNESS_COMBAT_WEIGHT: "-1",
+    COLOURFUL_LIFE_FITNESS_DIVERSITY_WEIGHT: "NaN",
+    COLOURFUL_LIFE_FITNESS_SIMILARITY_PENALTY_WEIGHT: "not-a-number",
+  });
+
+  assert.is(weights.combat, DEFAULT_FITNESS_WEIGHTS.combat);
+  assert.is(weights.diversity, DEFAULT_FITNESS_WEIGHTS.diversity);
+  assert.is(weights.similarityPenalty, DEFAULT_FITNESS_WEIGHTS.similarityPenalty);
+});
+
+test("resolveFitnessWeights returns every documented weight", async () => {
+  const { DEFAULT_FITNESS_WEIGHTS, resolveFitnessWeights } = await configModulePromise;
+  const weights = resolveFitnessWeights({});
+
+  assert.deepEqual(
+    Object.keys(weights).sort(),
+    Object.keys(DEFAULT_FITNESS_WEIGHTS).sort(),
+  );
+});

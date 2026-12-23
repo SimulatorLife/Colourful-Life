@@ -170,6 +170,49 @@ change behaviour without touching source:
   resilience genes, and environmental pressure, so this override bounds the
   minimum while the emergent system still honours genome-preferred delays.
 
+**Fitness scoring**
+
+The leaderboard score in [`src/stats/fitness.js`](../src/stats/fitness.js) blends
+combat record, offspring, energy, survival, mating quality, and exploration
+pressure. Each term is scaled by a named weight so deployments can decide what
+"fitness" rewards without rewriting the formula:
+
+- `COLOURFUL_LIFE_FITNESS_COMBAT_WEIGHT` scales the won-minus-lost fight
+  record.
+- `COLOURFUL_LIFE_FITNESS_OFFSPRING_WEIGHT` scales the offspring count.
+- `COLOURFUL_LIFE_FITNESS_ENERGY_WEIGHT` scales stored energy relative to the
+  tile cap.
+- `COLOURFUL_LIFE_FITNESS_SURVIVAL_WEIGHT` scales age relative to the encoded
+  lifespan.
+- `COLOURFUL_LIFE_FITNESS_DIVERSITY_WEIGHT` scales the reward for diverse
+  mating.
+- `COLOURFUL_LIFE_FITNESS_ADAPTABILITY_WEIGHT` scales the reward for
+  successful mating attempts.
+- `COLOURFUL_LIFE_FITNESS_COMPLEMENT_BASE_WEIGHT` and
+  `COLOURFUL_LIFE_FITNESS_COMPLEMENT_DIVERSITY_WEIGHT` set the baseline and
+  diversity-scaled credit for complementary mating.
+- `COLOURFUL_LIFE_FITNESS_SIMILARITY_PENALTY_WEIGHT`,
+  `COLOURFUL_LIFE_FITNESS_MONOTONY_PENALTY_WEIGHT`, and
+  `COLOURFUL_LIFE_FITNESS_COMPLEMENT_PENALTY_WEIGHT` scale the mating
+  penalties.
+- `COLOURFUL_LIFE_FITNESS_OPPORTUNITY_ALIGNMENT_BASE_WEIGHT`,
+  `COLOURFUL_LIFE_FITNESS_OPPORTUNITY_ALIGNMENT_DIVERSITY_WEIGHT`, and
+  `COLOURFUL_LIFE_FITNESS_OPPORTUNITY_ALIGNMENT_PRESSURE_WEIGHT` scale the
+  reward for acting on diversity opportunities.
+- `COLOURFUL_LIFE_FITNESS_OPPORTUNITY_NEGLECT_BASE_WEIGHT` and
+  `COLOURFUL_LIFE_FITNESS_OPPORTUNITY_NEGLECT_PRESSURE_WEIGHT` scale the
+  penalty for neglecting those opportunities.
+- `COLOURFUL_LIFE_FITNESS_EXPLORATION_BASE_WEIGHT`,
+  `COLOURFUL_LIFE_FITNESS_EXPLORATION_DIVERSITY_WEIGHT`, and
+  `COLOURFUL_LIFE_FITNESS_EXPLORATION_COMPLEMENT_WEIGHT` scale the exploration
+  reward applied under opportunity pressure.
+
+Negative or non-finite overrides fall back to the defaults published in
+`DEFAULT_FITNESS_WEIGHTS`. Programmatic consumers can resolve the same weights
+with `resolveFitnessWeights(env)` and pass them straight into
+`computeFitness(cell, maxTileEnergy, weights)`; omitted or invalid entries in
+that object fall back to the defaults.
+
 Non-finite or out-of-range values are ignored and fall back to the defaults
 resolved in [`src/config.js`](../src/config.js). Overlays pull the sanitised
 values so UI telemetry reflects whichever configuration is active. The README's
