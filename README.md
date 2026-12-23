@@ -65,6 +65,32 @@ Important: Do not open `index.html` directly via `file://`. ES module imports ar
 - `COLOURFUL_LIFE_OFFSPRING_ENERGY_DEMAND_FRACTION` — Sets the fallback minimum energy fraction parents expect to invest when their DNA doesn't encode a preference, keeping gestation pressure tunable without editing genomes.
 - `COLOURFUL_LIFE_REPRODUCTION_COOLDOWN_BASE` — Establishes the minimum number of ticks parents must rest between births. The emergent cooldown stretches or relaxes from that floor based on parental energy investment, resilience, and recent environmental pressure, so you can bound recovery pacing without scripting it.
 
+**Fitness scoring**
+
+The leaderboard score blends several organism signals. Each weight below scales one term of that blend, so you can decide what "fitness" means for a run without touching the scoring formula.
+
+- `COLOURFUL_LIFE_FITNESS_COMBAT_WEIGHT` — Scales the contribution of a won-minus-lost fight record.
+- `COLOURFUL_LIFE_FITNESS_OFFSPRING_WEIGHT` — Scales the contribution of offspring count.
+- `COLOURFUL_LIFE_FITNESS_ENERGY_WEIGHT` — Scales the contribution of stored energy relative to the tile cap.
+- `COLOURFUL_LIFE_FITNESS_SURVIVAL_WEIGHT` — Scales the contribution of age relative to the encoded lifespan.
+- `COLOURFUL_LIFE_FITNESS_DIVERSITY_WEIGHT` — Scales the reward for mating with diverse partners.
+- `COLOURFUL_LIFE_FITNESS_ADAPTABILITY_WEIGHT` — Scales the reward for successful mating attempts.
+- `COLOURFUL_LIFE_FITNESS_COMPLEMENT_BASE_WEIGHT` — Sets the baseline credit for complementary mating.
+- `COLOURFUL_LIFE_FITNESS_COMPLEMENT_DIVERSITY_WEIGHT` — Scales the extra complementary credit awarded alongside mate diversity.
+- `COLOURFUL_LIFE_FITNESS_SIMILARITY_PENALTY_WEIGHT` — Scales the penalty applied to kin-heavy mating.
+- `COLOURFUL_LIFE_FITNESS_MONOTONY_PENALTY_WEIGHT` — Scales the penalty applied to strategy-monotonous mating.
+- `COLOURFUL_LIFE_FITNESS_COMPLEMENT_PENALTY_WEIGHT` — Scales the penalty applied when mating partners are not complementary.
+- `COLOURFUL_LIFE_FITNESS_OPPORTUNITY_ALIGNMENT_BASE_WEIGHT` — Sets the baseline credit for acting on diversity opportunities.
+- `COLOURFUL_LIFE_FITNESS_OPPORTUNITY_ALIGNMENT_DIVERSITY_WEIGHT` — Scales the extra opportunity credit awarded alongside mate diversity.
+- `COLOURFUL_LIFE_FITNESS_OPPORTUNITY_ALIGNMENT_PRESSURE_WEIGHT` — Scales the extra opportunity credit awarded under opportunity pressure.
+- `COLOURFUL_LIFE_FITNESS_OPPORTUNITY_NEGLECT_BASE_WEIGHT` — Sets the baseline penalty for neglecting diversity opportunities.
+- `COLOURFUL_LIFE_FITNESS_OPPORTUNITY_NEGLECT_PRESSURE_WEIGHT` — Scales the extra neglect penalty applied under opportunity pressure.
+- `COLOURFUL_LIFE_FITNESS_EXPLORATION_BASE_WEIGHT` — Sets the baseline reward for exploring under opportunity pressure.
+- `COLOURFUL_LIFE_FITNESS_EXPLORATION_DIVERSITY_WEIGHT` — Scales the extra exploration reward awarded alongside mate diversity.
+- `COLOURFUL_LIFE_FITNESS_EXPLORATION_COMPLEMENT_WEIGHT` — Scales the extra exploration reward awarded alongside partner complementarity.
+
+Headless consumers can retune the same weights programmatically with `resolveFitnessWeights(env)` from [`src/config.js`](src/config.js) or by passing a weight object to `computeFitness(cell, maxTileEnergy, weights)` in [`src/stats/fitness.js`](src/stats/fitness.js).
+
 Out-of-range values fall back to the defaults resolved in [`src/config.js`](src/config.js) so overlays remain aligned with the active configuration. The [developer guide](docs/developer-guide.md#configuration-overrides) walks through how these knobs interact during longer experiments, and the [architecture overview](docs/architecture-overview.md#energysystem) explains how the energy system consumes them during each tick.
 
 ### Life event marker overlay
