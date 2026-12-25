@@ -124,6 +124,7 @@ This document captures how the Colourful Life simulation composes its core syste
 - Updates stats counters, applies energy costs, and notifies participating cells about interaction outcomes.
 - Works through a `GridInteractionAdapter` to avoid tightly coupling to `GridManager` internals—useful for testing or custom grids.
 - Territorial advantage in combat is governed by the `COLOURFUL_LIFE_COMBAT_TERRITORY_EDGE_FACTOR` override. `resolveCombatTerritoryEdgeFactor` sanitizes the environment value into the 0–1 range before InteractionSystem applies it, keeping deployments from destabilising odds with extreme inputs.
+- **Combat odds policy** (`src/grid/combatOddsPolicy.js`) owns the rules that decide _who wins a fight and how likely it is_: raw power from energy and DNA traits, risk-tolerance and recovery-rate differences, the territorial density advantage, and the logistic sharpness scaling. `InteractionSystem` only applies the verdict (energy drain, cell removal, relocation, bookkeeping), so the policy can be evaluated without a grid, an adapter, or any side effect. Keep new combat tuning rules in the policy module rather than inline in the mechanism.
 
 ### Stats and telemetry
 

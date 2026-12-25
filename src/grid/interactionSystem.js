@@ -2,9 +2,11 @@ import { clamp, clamp01 } from "../utils/math.js";
 import { resolveCellColor } from "../utils/cell.js";
 import { createInteractionAdapter } from "./interactionAdapterRegistry.js";
 import {
-  COMBAT_EDGE_SHARPNESS_DEFAULT,
-  COMBAT_TERRITORY_EDGE_FACTOR,
-} from "../config.js";
+  computeCombatPower,
+  resolveCombatIntensity,
+  resolveCombatOdds,
+} from "./combatOddsPolicy.js";
+import { COMBAT_TERRITORY_EDGE_FACTOR } from "../config.js";
 
 function asFiniteCoordinate(value) {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
@@ -79,169 +81,10 @@ function computeFightCost(cell) {
   return baseCost * computeAgeEnergyScale(cell);
 }
 
-function computeCombatPower(cell) {
-  const modifier = cell?.dna?.combatPower?.() ?? 1;
-
-  return cell?.energy * modifier;
-}
-
-function resolveCombatSharpness(cell) {
-  const fn = cell?.dna?.combatEdgeSharpness;
-
-  if (typeof fn !== "function") return 1;
-
-  const value = Number(fn.call(cell?.dna));
-
-  if (!Number.isFinite(value)) return 1;
-
-  return clamp(value, 0.25, 4);
-}
-
-function resolveTrait01(cell, traitName, fallback = 0.5) {
-  if (cell && typeof cell.resolveTrait === "function") {
-    const dynamic = cell.resolveTrait(traitName);
-
-    if (Number.isFinite(dynamic)) {
-      return clamp01(dynamic);
-    }
-  }
-
-  const trait = cell?.dna?.[traitName];
-
-  if (typeof trait !== "function") return fallback;
-
-  const value = Number(trait.call(cell.dna));
-
-  if (!Number.isFinite(value)) return fallback;
-
-  return clamp01(value);
-}
-
-/**
- * Estimates the positional advantage awarded to the attacker based on how
- * densely populated each combatant's neighborhood is. The adapter resolves the
- * current density values, allowing callers to mock the grid in tests while the
- * helper handles clamping and nullish inputs. Returning `0` keeps downstream
- * combat odds stable when density data is unavailable.
- *
- * @param {{
- *   adapter?: GridInteractionAdapter|null,
- *   attackerRow?: number,
- *   attackerCol?: number,
- *   targetRow?: number,
- *   targetCol?: number,
- *   densityGrid?: number[][],
- *   densityEffectMultiplier?: number,
- *   territoryEdgeFactor?: number,
- * }} params - Context describing the fight location and scaling factors.
- * @returns {number} Signed advantage in the `[-2, 2]` range favoring the
- *   attacker when positive.
- */
-function computeDensityAdvantage({
-  adapter,
-  attackerRow,
-  attackerCol,
-  targetRow,
-  targetCol,
-  densityGrid,
-  densityEffectMultiplier,
-  territoryEdgeFactor = COMBAT_TERRITORY_EDGE_FACTOR,
-}) {
+function resolveCombatDensity(adapter, row, col, densityGrid) {
   if (!adapter) return 0;
 
-  const attackerDensity = clamp01(
-    adapter.densityAt?.(attackerRow, attackerCol, { densityGrid }) ?? 0,
-  );
-  const defenderDensity = clamp01(
-    adapter.densityAt?.(targetRow, targetCol, { densityGrid }) ?? 0,
-  );
-  const densityDelta = clamp(attackerDensity - defenderDensity, -1, 1);
-  const effect = Number.isFinite(densityEffectMultiplier) ? densityEffectMultiplier : 1;
-  const edgeFactor = Number.isFinite(territoryEdgeFactor)
-    ? clamp(territoryEdgeFactor, 0, 1)
-    : COMBAT_TERRITORY_EDGE_FACTOR;
-
-  return densityDelta * clamp(effect, 0, 2) * edgeFactor;
-}
-
-/**
- * Computes the attacker's odds of winning a fight by blending raw combat power
- * with risk tolerance, recovery traits, and territorial density. The logistic
- * output keeps probabilities bounded while the `edge` field reports the
- * pre-logistic combined advantage for telemetry consumers.
- *
- * @param {{
- *   attacker: import("./cell.js").default,
- *   defender: import("./cell.js").default,
- *   attackerPower: number,
- *   defenderPower: number,
- *   adapter?: GridInteractionAdapter|null,
- *   attackerRow?: number,
- *   attackerCol?: number,
- *   targetRow?: number,
- *   targetCol?: number,
- *   densityGrid?: number[][],
- *   densityEffectMultiplier?: number,
- *   combatEdgeSharpness?: number,
- *   combatTerritoryEdgeFactor?: number,
- * }} params - Combatants plus optional environmental context.
- * @returns {{ attackerWinChance: number, edge: number }} Odds summary where
- *   `attackerWinChance` is normalized to `[0, 1]`.
- */
-function computeCombatOdds({
-  attacker,
-  defender,
-  attackerPower,
-  defenderPower,
-  adapter,
-  attackerRow,
-  attackerCol,
-  targetRow,
-  targetCol,
-  densityGrid,
-  densityEffectMultiplier,
-  combatEdgeSharpness = COMBAT_EDGE_SHARPNESS_DEFAULT,
-  combatTerritoryEdgeFactor = COMBAT_TERRITORY_EDGE_FACTOR,
-}) {
-  const totalPower = Math.abs(attackerPower) + Math.abs(defenderPower);
-  const baseEdge =
-    totalPower > 0 ? clamp((attackerPower - defenderPower) / totalPower, -1, 1) : 0;
-  const riskEdge =
-    (resolveTrait01(attacker, "riskTolerance") -
-      resolveTrait01(defender, "riskTolerance")) *
-    0.2;
-  const resilienceEdge =
-    (resolveTrait01(attacker, "recoveryRate") -
-      resolveTrait01(defender, "recoveryRate")) *
-    0.15;
-  const territoryFactor = Number.isFinite(combatTerritoryEdgeFactor)
-    ? clamp(combatTerritoryEdgeFactor, 0, 1)
-    : COMBAT_TERRITORY_EDGE_FACTOR;
-  const territoryEdge = computeDensityAdvantage({
-    adapter,
-    attackerRow,
-    attackerCol,
-    targetRow,
-    targetCol,
-    densityGrid,
-    densityEffectMultiplier,
-    territoryEdgeFactor: territoryFactor,
-  });
-  const combinedEdge = clamp(
-    baseEdge + riskEdge + resilienceEdge + territoryEdge,
-    -0.95,
-    0.95,
-  );
-  const baseSharpness = Number.isFinite(combatEdgeSharpness)
-    ? combatEdgeSharpness
-    : COMBAT_EDGE_SHARPNESS_DEFAULT;
-  const attackerSharpness = resolveCombatSharpness(attacker);
-  const defenderSharpness = resolveCombatSharpness(defender);
-  const dnaScale = clamp((attackerSharpness + defenderSharpness) / 2, 0.1, 5);
-  const logisticInput = combinedEdge * baseSharpness * dnaScale;
-  const attackerWinChance = clamp01(1 / (1 + Math.exp(-logisticInput)));
-
-  return { attackerWinChance, edge: combinedEdge };
+  return clamp01(adapter.densityAt?.(row, col, { densityGrid }) ?? 0);
 }
 
 function subtractEnergy(cell, amount) {
@@ -532,17 +375,18 @@ export default class InteractionSystem {
       typeof attacker?.similarityTo === "function" && defender
         ? clamp(attacker.similarityTo(defender), 0, 1)
         : 0;
-    const odds = computeCombatOdds({
+    const odds = resolveCombatOdds({
       attacker,
       defender,
       attackerPower,
       defenderPower,
-      adapter,
-      attackerRow,
-      attackerCol,
-      targetRow,
-      targetCol,
-      densityGrid,
+      attackerDensity: resolveCombatDensity(
+        adapter,
+        attackerRow,
+        attackerCol,
+        densityGrid,
+      ),
+      defenderDensity: resolveCombatDensity(adapter, targetRow, targetCol, densityGrid),
       densityEffectMultiplier,
       combatEdgeSharpness,
       combatTerritoryEdgeFactor: Number.isFinite(combatTerritoryEdgeFactor)
@@ -554,11 +398,7 @@ export default class InteractionSystem {
         ? attacker.resolveSharedRng(defender, "fightOutcome")
         : Math.random;
     const attackerWins = fightRng() < odds.attackerWinChance;
-    const intensity = clamp(
-      0.5 + Math.abs(odds.edge) * 0.9 + Math.abs(odds.attackerWinChance - 0.5),
-      0,
-      1.6,
-    );
+    const intensity = resolveCombatIntensity(odds);
 
     const attackerTile = getAdapterCell(adapter, attackerRow, attackerCol);
 
