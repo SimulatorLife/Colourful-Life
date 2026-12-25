@@ -34,6 +34,12 @@ where practical.
 
 ### Changed
 
+- Extracted the combat odds rules into a dedicated policy module
+  ([`src/grid/combatOddsPolicy.js`](src/grid/combatOddsPolicy.js)) so the
+  decision of who wins a fight can be evaluated without a grid, an adapter, or
+  any side effect. `InteractionSystem` now depends on the policy for the odds
+  verdict and intensity score while keeping the fight mechanism (energy drain,
+  cell removal, relocation, bookkeeping) unchanged.
 - Relaxed the default offspring viability buffer to `1.09` after rerunning the
   40×40 headless probe (`PERF_INCLUDE_SIM=1 PERF_SIM_ROWS=40 PERF_SIM_COLS=40`
   `PERF_SIM_WARMUP=10 PERF_SIM_ITERATIONS=50 PERF_SIM_DENSITY=0.65 node`
