@@ -300,28 +300,52 @@ export function createSimulation({
     resetWorld: (options) => engine.resetWorld(options),
   };
 
-  const { uiManager, unsubscribers: uiUnsubscribers } = bindSimulationToUi({
-    engine,
-    uiOptions,
-    sanitizedDefaults,
-    baseActions,
-    simulationCallbacks,
-    headless,
-  });
+  let uiManager = null;
+  const unsubscribers = [];
 
-  if (win) {
-    win.uiManager = uiManager;
-  }
+  // Bootstrap acquires global observers (engine window/document listeners, the
+  // UI manager keydown listener) and engine event subscriptions. Releasing them
+  // is the caller's job once `createSimulation` returns, but a failure partway
+  // through leaves the caller without a controller, so the same teardown has to
+  // run here before the error propagates.
+  const teardown = () => {
+    destroyUiManagerSafely(uiManager);
+    drainUnsubscribers(unsubscribers);
+    destroyEngineSafely(engine);
+  };
 
-  const unsubscribers = Array.isArray(uiUnsubscribers) ? [...uiUnsubscribers] : [];
+  try {
+    const bridge = bindSimulationToUi({
+      engine,
+      uiOptions,
+      sanitizedDefaults,
+      baseActions,
+      simulationCallbacks,
+      headless,
+    });
 
-  const startPaused = Boolean(sanitizedDefaults.paused);
+    uiManager = bridge.uiManager;
 
-  if (autoStart) {
-    engine.start();
-    if (startPaused) engine.pause();
-  } else if (engine.isPaused() !== startPaused) {
-    engine.setPaused(startPaused);
+    if (Array.isArray(bridge.unsubscribers)) {
+      unsubscribers.push(...bridge.unsubscribers);
+    }
+
+    if (win) {
+      win.uiManager = uiManager;
+    }
+
+    const startPaused = Boolean(sanitizedDefaults.paused);
+
+    if (autoStart) {
+      engine.start();
+      if (startPaused) engine.pause();
+    } else if (engine.isPaused() !== startPaused) {
+      engine.setPaused(startPaused);
+    }
+  } catch (error) {
+    teardown();
+
+    throw error;
   }
 
   return {
@@ -339,11 +363,7 @@ export function createSimulation({
     pause: () => engine.pause(),
     resume: () => engine.resume(),
     resetWorld: (options) => engine.resetWorld(options),
-    destroy: () => {
-      destroyUiManagerSafely(uiManager);
-      drainUnsubscribers(unsubscribers);
-      destroyEngineSafely(engine);
-    },
+    destroy: teardown,
   };
 }
 
