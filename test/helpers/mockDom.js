@@ -525,6 +525,7 @@ export function setupDom() {
 
   const windowStub = {
     grid: null,
+    eventListeners: Object.create(null),
     requestAnimationFrame(callback) {
       if (typeof callback === "function") {
         callback(0);
@@ -532,8 +533,21 @@ export function setupDom() {
 
       return 1;
     },
-    addEventListener() {},
-    removeEventListener() {},
+    addEventListener(type, handler) {
+      if (!this.eventListeners[type]) {
+        this.eventListeners[type] = [];
+      }
+
+      this.eventListeners[type].push(handler);
+    },
+    removeEventListener(type, handler) {
+      const list = this.eventListeners[type];
+
+      if (!list) return;
+      const index = list.indexOf(handler);
+
+      if (index >= 0) list.splice(index, 1);
+    },
   };
 
   const assigned = {

@@ -208,6 +208,11 @@ scripts/profile-energy.mjs`) lifted survivors from 135 → 137 and trimmed the
 
 ### Fixed
 
+- `createSimulation` now releases the engine's window/document observers, the
+  UI manager's keydown listener, and the engine event subscriptions when
+  bootstrap fails partway through, so a failed start no longer leaves global
+  listeners attached to the page with no controller available to tear them
+  down.
 - Auto-seeded organisms now draw enough energy to clear their DNA-driven
   starvation threshold before entering the tick loop, preventing the visual
   flash where fresh spawns vanished immediately after appearing when tile
