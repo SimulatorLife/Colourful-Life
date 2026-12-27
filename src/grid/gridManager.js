@@ -3812,7 +3812,7 @@ export default class GridManager {
     }
 
     if (remaining > 0) {
-      remaining = this.#redistributeEnergyToNeighbors(row, col, remaining, {
+      this.#redistributeEnergyToNeighbors(row, col, remaining, {
         previousEnergyGrid,
       });
     }
@@ -4876,21 +4876,10 @@ export default class GridManager {
     this.markEnergyDirty(row, col, { radius: 1 });
   }
 
-  regenerateEnergyGrid(
-    events = null,
-    eventStrengthMultiplier = 1,
-    R = GridManager.energyRegenRate,
-    D = GridManager.energyDiffusionRate,
-    densityGrid = null,
-    densityEffectMultiplier = 1,
-  ) {
-    const rows = this.rows;
-    const cols = this.cols;
-    const evs = Array.isArray(events) ? events : events ? [events] : EMPTY_EVENT_LIST;
-    const hasEvents = evs.length > 0;
-    const hasDensityGrid = Array.isArray(densityGrid);
-    const resolvedDensityGrid = hasDensityGrid ? densityGrid : this.densityGrid;
-    const resolvedDensityLiveGrid = hasDensityGrid ? null : this.densityLiveGrid;
+  // Keeps the per-tile occupant regeneration buffers aligned with the current
+  // grid dimensions so the regeneration pass can stamp regenerated energy onto
+  // occupied tiles without reallocating on every tick.
+  #resolveOccupantRegenBuffers(rows, cols) {
     let occupantRegenGrid = this.pendingOccupantRegen;
     let occupantRegenVersion = this.#occupantRegenVersion;
 
@@ -4912,117 +4901,97 @@ export default class GridManager {
       occupantRegenVersion = this.#occupantRegenVersion;
     }
 
-    const energyGrid = this.energyGrid;
-    const next = this.energyNext;
-    const deltaGrid = this.energyDeltaGrid;
-    const obstacles = this.obstacles;
-    const occupantRevision = this.#advanceOccupantRegenRevision();
-    const { isEventAffecting, getEventEffect } =
-      this.eventContext ?? defaultEventContext;
-    const regenRate = Number.isFinite(R) ? R : 0;
-    const diffusionRate = Number.isFinite(D) ? D : 0;
-    const useDiffusion = diffusionRate !== 0;
-    const diffusionRateQuarter = useDiffusion ? diffusionRate * 0.25 : 0;
-    const diffusionInvLookup = DIFFUSION_INV_NEIGHBOR_COUNT;
-    const maxTileEnergy = this.maxTileEnergy;
-    const invMaxTileEnergy = maxTileEnergy > 0 ? 1 / maxTileEnergy : 1;
-    const positiveMaxTileEnergy = maxTileEnergy > 0 ? maxTileEnergy : 0;
-    const normalizedDensityMultiplier = Number.isFinite(densityEffectMultiplier)
-      ? densityEffectMultiplier
-      : 1;
-    const normalizedEventStrengthMultiplier = Number.isFinite(eventStrengthMultiplier)
-      ? eventStrengthMultiplier
-      : 1;
-    const effectCache = getEventEffect ? this.eventEffectCache : null;
-    const usingSegmentedEvents =
-      hasEvents && isEventAffecting === defaultIsEventAffecting;
-    const eventModifierScratch = this.#getEventModifierScratch();
-    const eventOptions = hasEvents
-      ? {
-          events: evs,
-          row: 0,
-          col: 0,
-          eventStrengthMultiplier: normalizedEventStrengthMultiplier,
-          isEventAffecting,
-          getEventEffect,
-          effectCache,
-          collectAppliedEvents: false,
-          result: eventModifierScratch,
-        }
-      : null;
-    const baseEventModifiers = { regenMultiplier: 1, regenAdd: 0, drain: 0 };
-    let segmentedEventContributions = false;
-    let segmentedEventCleanup = null;
-    const segmentedModifiersScratch = { regenMultiplier: 1, regenAdd: 0, drain: 0 };
+    return { occupantRegenGrid, occupantRegenVersion };
+  }
 
-    if (hasEvents && usingSegmentedEvents && eventOptions) {
-      // When events can be segmented, precompute the contribution of each
-      // individual event once. Later tile evaluations simply multiply these
-      // cached values instead of rebuilding the modifier set for every tile,
-      // eliminating a major O(n_events * n_tiles) hotspot in dense areas.
-      segmentedEventCleanup = this.#getSegmentedEventContributionCleanup();
-      let cachingSucceeded = true;
+  // Precomputes the per-event contribution used by segmented events so tile
+  // evaluation can multiply cached values instead of rebuilding the modifier
+  // set for every tile. Rolls back the cache when an event cannot carry the
+  // contribution payload.
+  #prepareSegmentedEventContributions(
+    evs,
+    { strengthMultiplier, getEventEffect, effectCache },
+  ) {
+    const cleanup = this.#getSegmentedEventContributionCleanup();
+    let cachingSucceeded = true;
 
-      for (let i = 0; i < evs.length; i++) {
-        const ev = evs[i];
+    for (let i = 0; i < evs.length; i++) {
+      const ev = evs[i];
 
-        if (!ev) continue;
+      if (!ev) continue;
 
-        const contribution = this.#resolveSegmentedEventContribution(ev, {
-          strengthMultiplier: normalizedEventStrengthMultiplier,
-          getEventEffect,
-          effectCache,
-        });
+      const contribution = this.#resolveSegmentedEventContribution(ev, {
+        strengthMultiplier,
+        getEventEffect,
+        effectCache,
+      });
 
-        if (!contribution) {
-          continue;
-        }
-
-        if (!Object.isExtensible(ev)) {
-          cachingSucceeded = false;
-
-          break;
-        }
-
-        ev[SEGMENTED_EVENT_CONTRIBUTION_KEY] = contribution;
-        segmentedEventCleanup.push(ev);
+      if (!contribution) {
+        continue;
       }
 
-      if (cachingSucceeded) {
-        segmentedEventContributions = true;
-      } else {
-        for (let i = 0; i < segmentedEventCleanup.length; i++) {
-          const event = segmentedEventCleanup[i];
+      if (!Object.isExtensible(ev)) {
+        cachingSucceeded = false;
 
-          if (event && Object.hasOwn(event, SEGMENTED_EVENT_CONTRIBUTION_KEY)) {
-            delete event[SEGMENTED_EVENT_CONTRIBUTION_KEY];
-          }
-
-          segmentedEventCleanup[i] = null;
-        }
-
-        segmentedEventCleanup.length = 0;
-        segmentedEventCleanup = null;
+        break;
       }
+
+      ev[SEGMENTED_EVENT_CONTRIBUTION_KEY] = contribution;
+      cleanup.push(ev);
     }
-    this.#prepareCrowdingFeedback(rows, cols, positiveMaxTileEnergy);
-    const crowdingPrepared = Boolean(this.#crowdingPrepared);
-    const crowdingRevision = crowdingPrepared ? this.#crowdingRevision : 0;
-    const crowdingUseScarcity =
-      crowdingPrepared && Boolean(this.#crowdingPreparedUseScarcity);
-    const crowdingComfortGrid = crowdingPrepared ? this.#crowdingComfortGrid : null;
-    const crowdingCountGrid = crowdingPrepared ? this.#crowdingCountGrid : null;
-    const crowdingScarcityGrid =
-      crowdingUseScarcity && this.#crowdingScarcityGrid
-        ? this.#crowdingScarcityGrid
-        : null;
-    const crowdingRevisionGrid = crowdingPrepared ? this.#crowdingRevisionGrid : null;
-    const crowdingScratch = this.#crowdingFeedbackScratch;
-    let crowdComfortRow = null;
-    let crowdCountRow = null;
-    let crowdScarcityRow = null;
-    let crowdRevisionRow = null;
 
+    if (cachingSucceeded) {
+      return { contributions: true, cleanup };
+    }
+
+    for (let i = 0; i < cleanup.length; i++) {
+      const event = cleanup[i];
+
+      if (event && Object.hasOwn(event, SEGMENTED_EVENT_CONTRIBUTION_KEY)) {
+        delete event[SEGMENTED_EVENT_CONTRIBUTION_KEY];
+      }
+
+      cleanup[i] = null;
+    }
+
+    cleanup.length = 0;
+
+    return { contributions: false, cleanup: null };
+  }
+
+  // Removes the cached contribution payload from every event that took part in
+  // a segmented regeneration pass so event objects stay free of stale state.
+  #cleanupSegmentedEventContributions(cleanup) {
+    if (!cleanup) return;
+
+    for (let i = 0; i < cleanup.length; i++) {
+      const event = cleanup[i];
+
+      if (!event) continue;
+
+      if (Object.hasOwn(event, SEGMENTED_EVENT_CONTRIBUTION_KEY)) {
+        try {
+          delete event[SEGMENTED_EVENT_CONTRIBUTION_KEY];
+        } catch {
+          event[SEGMENTED_EVENT_CONTRIBUTION_KEY] = undefined;
+        }
+      }
+
+      cleanup[i] = null;
+    }
+
+    cleanup.length = 0;
+  }
+
+  // Builds the resolver that maps the events affecting a tile to the energy
+  // modifiers (regen multiplier, additive regen, drain) applied to that tile.
+  #createEventModifierResolver({
+    hasEvents,
+    segmentedEventContributions,
+    eventOptions,
+  }) {
+    const baseEventModifiers = { regenMultiplier: 1, regenAdd: 0, drain: 0 };
+    const segmentedModifiersScratch = { regenMultiplier: 1, regenAdd: 0, drain: 0 };
     let computeGeneralEventModifiers = null;
 
     if (hasEvents && !segmentedEventContributions && eventOptions) {
@@ -5077,7 +5046,8 @@ export default class GridManager {
         return reusableModifiers;
       };
     }
-    const resolveModifiersForTile = (eventsForTile, row, col) => {
+
+    return (eventsForTile, row, col) => {
       if (!eventsForTile || eventsForTile.length === 0) {
         return baseEventModifiers;
       }
@@ -5116,6 +5086,191 @@ export default class GridManager {
 
       return baseEventModifiers;
     };
+  }
+
+  // Indexes the active events by the rows they touch so the regeneration pass
+  // can look up the events for a row without rescanning the whole event list.
+  #buildEventsByRow(evs, rows, cols, usingSegmentedEvents) {
+    const eventsByRow = this.#prepareEventsByRow(rows);
+
+    for (let i = 0; i < evs.length; i++) {
+      const ev = evs[i];
+      const area = ev?.affectedArea;
+
+      if (!area) continue;
+
+      const startRow = Math.max(0, Math.floor(area.y));
+      const endRow = Math.min(rows, Math.ceil(area.y + area.height));
+
+      if (startRow >= endRow) continue;
+
+      if (usingSegmentedEvents) {
+        const startCol = Math.max(0, Math.floor(area.x));
+        const endCol = Math.min(cols, Math.ceil(area.x + area.width));
+
+        if (startCol >= endCol) continue;
+
+        for (let rr = startRow; rr < endRow; rr++) {
+          if (!eventsByRow[rr]) eventsByRow[rr] = [];
+          eventsByRow[rr].push({ event: ev, startCol, endCol });
+        }
+      } else {
+        for (let rr = startRow; rr < endRow; rr++) {
+          if (!eventsByRow[rr]) eventsByRow[rr] = [];
+          eventsByRow[rr].push(ev);
+        }
+      }
+    }
+
+    if (usingSegmentedEvents) {
+      for (let r = 0; r < eventsByRow.length; r++) {
+        const rowEvents = eventsByRow[r];
+
+        if (Array.isArray(rowEvents) && rowEvents.length > 1) {
+          rowEvents.sort((a, b) => a.startCol - b.startCol);
+        }
+      }
+    }
+
+    return eventsByRow;
+  }
+
+  // Prepares the delta bookkeeping used by the sparse scan strategy: it resets
+  // the previously dirtied delta tiles and reports whether sparse delta
+  // tracking is active for this pass.
+  #prepareSparseDeltaTracking(deltaGrid, preferSparse, rows, cols) {
+    if (!deltaGrid || !preferSparse) {
+      if (this.#energyDeltaDirtyTiles) {
+        this.#energyDeltaDirtyTiles.clear();
+      }
+
+      this.#energyDeltaLastSparse = false;
+
+      return { trackSparseDelta: false, deltaDirtyTiles: null };
+    }
+
+    const deltaDirtyTiles =
+      this.#energyDeltaDirtyTiles ?? (this.#energyDeltaDirtyTiles = new Set());
+
+    if (!this.#energyDeltaLastSparse) {
+      for (let r = 0; r < rows; r++) {
+        const deltaRow = deltaGrid[r];
+
+        if (deltaRow) deltaRow.fill(0);
+      }
+    } else if (deltaDirtyTiles.size > 0) {
+      for (const key of deltaDirtyTiles) {
+        if (!Number.isFinite(key)) continue;
+
+        const row = Math.floor(key / cols);
+        const col = key % cols;
+        const deltaRow = deltaGrid[row];
+
+        if (deltaRow && col >= 0 && col < deltaRow.length) {
+          deltaRow[col] = 0;
+        }
+      }
+    }
+
+    deltaDirtyTiles.clear();
+    this.#energyDeltaLastSparse = true;
+
+    return { trackSparseDelta: true, deltaDirtyTiles };
+  }
+
+  regenerateEnergyGrid(
+    events = null,
+    eventStrengthMultiplier = 1,
+    R = GridManager.energyRegenRate,
+    D = GridManager.energyDiffusionRate,
+    densityGrid = null,
+    densityEffectMultiplier = 1,
+  ) {
+    const rows = this.rows;
+    const cols = this.cols;
+    const evs = Array.isArray(events) ? events : events ? [events] : EMPTY_EVENT_LIST;
+    const hasEvents = evs.length > 0;
+    const hasDensityGrid = Array.isArray(densityGrid);
+    const resolvedDensityGrid = hasDensityGrid ? densityGrid : this.densityGrid;
+    const resolvedDensityLiveGrid = hasDensityGrid ? null : this.densityLiveGrid;
+    const { occupantRegenGrid, occupantRegenVersion } =
+      this.#resolveOccupantRegenBuffers(rows, cols);
+
+    const energyGrid = this.energyGrid;
+    const next = this.energyNext;
+    const deltaGrid = this.energyDeltaGrid;
+    const obstacles = this.obstacles;
+    const occupantRevision = this.#advanceOccupantRegenRevision();
+    const { isEventAffecting, getEventEffect } =
+      this.eventContext ?? defaultEventContext;
+    const regenRate = Number.isFinite(R) ? R : 0;
+    const diffusionRate = Number.isFinite(D) ? D : 0;
+    const useDiffusion = diffusionRate !== 0;
+    const diffusionRateQuarter = useDiffusion ? diffusionRate * 0.25 : 0;
+    const diffusionInvLookup = DIFFUSION_INV_NEIGHBOR_COUNT;
+    const maxTileEnergy = this.maxTileEnergy;
+    const invMaxTileEnergy = maxTileEnergy > 0 ? 1 / maxTileEnergy : 1;
+    const positiveMaxTileEnergy = maxTileEnergy > 0 ? maxTileEnergy : 0;
+    const normalizedDensityMultiplier = Number.isFinite(densityEffectMultiplier)
+      ? densityEffectMultiplier
+      : 1;
+    const normalizedEventStrengthMultiplier = Number.isFinite(eventStrengthMultiplier)
+      ? eventStrengthMultiplier
+      : 1;
+    const effectCache = getEventEffect ? this.eventEffectCache : null;
+    const usingSegmentedEvents =
+      hasEvents && isEventAffecting === defaultIsEventAffecting;
+    const eventModifierScratch = this.#getEventModifierScratch();
+    const eventOptions = hasEvents
+      ? {
+          events: evs,
+          row: 0,
+          col: 0,
+          eventStrengthMultiplier: normalizedEventStrengthMultiplier,
+          isEventAffecting,
+          getEventEffect,
+          effectCache,
+          collectAppliedEvents: false,
+          result: eventModifierScratch,
+        }
+      : null;
+    let segmentedEventContributions = false;
+    let segmentedEventCleanup = null;
+
+    if (hasEvents && usingSegmentedEvents && eventOptions) {
+      const prepared = this.#prepareSegmentedEventContributions(evs, {
+        strengthMultiplier: normalizedEventStrengthMultiplier,
+        getEventEffect,
+        effectCache,
+      });
+
+      segmentedEventContributions = prepared.contributions;
+      segmentedEventCleanup = prepared.cleanup;
+    }
+
+    this.#prepareCrowdingFeedback(rows, cols, positiveMaxTileEnergy);
+    const crowdingPrepared = Boolean(this.#crowdingPrepared);
+    const crowdingRevision = crowdingPrepared ? this.#crowdingRevision : 0;
+    const crowdingUseScarcity =
+      crowdingPrepared && Boolean(this.#crowdingPreparedUseScarcity);
+    const crowdingComfortGrid = crowdingPrepared ? this.#crowdingComfortGrid : null;
+    const crowdingCountGrid = crowdingPrepared ? this.#crowdingCountGrid : null;
+    const crowdingScarcityGrid =
+      crowdingUseScarcity && this.#crowdingScarcityGrid
+        ? this.#crowdingScarcityGrid
+        : null;
+    const crowdingRevisionGrid = crowdingPrepared ? this.#crowdingRevisionGrid : null;
+    const crowdingScratch = this.#crowdingFeedbackScratch;
+    let crowdComfortRow = null;
+    let crowdCountRow = null;
+    let crowdScarcityRow = null;
+    let crowdRevisionRow = null;
+
+    const resolveModifiersForTile = this.#createEventModifierResolver({
+      hasEvents,
+      segmentedEventContributions,
+      eventOptions,
+    });
     const profileEnabled = typeof this.stats?.recordEnergyStageTimings === "function";
     const now =
       profileEnabled && typeof this.energyTimerNow === "function"
@@ -5125,50 +5280,9 @@ export default class GridManager {
           : null;
     const startTime = profileEnabled ? now() : 0;
 
-    let eventsByRow = null;
-
-    if (hasEvents) {
-      eventsByRow = this.#prepareEventsByRow(rows);
-
-      for (let i = 0; i < evs.length; i++) {
-        const ev = evs[i];
-        const area = ev?.affectedArea;
-
-        if (!area) continue;
-
-        const startRow = Math.max(0, Math.floor(area.y));
-        const endRow = Math.min(rows, Math.ceil(area.y + area.height));
-
-        if (startRow >= endRow) continue;
-
-        if (usingSegmentedEvents) {
-          const startCol = Math.max(0, Math.floor(area.x));
-          const endCol = Math.min(cols, Math.ceil(area.x + area.width));
-
-          if (startCol >= endCol) continue;
-
-          for (let rr = startRow; rr < endRow; rr++) {
-            if (!eventsByRow[rr]) eventsByRow[rr] = [];
-            eventsByRow[rr].push({ event: ev, startCol, endCol });
-          }
-        } else {
-          for (let rr = startRow; rr < endRow; rr++) {
-            if (!eventsByRow[rr]) eventsByRow[rr] = [];
-            eventsByRow[rr].push(ev);
-          }
-        }
-      }
-
-      if (usingSegmentedEvents && eventsByRow) {
-        for (let r = 0; r < eventsByRow.length; r++) {
-          const rowEvents = eventsByRow[r];
-
-          if (Array.isArray(rowEvents) && rowEvents.length > 1) {
-            rowEvents.sort((a, b) => a.startCol - b.startCol);
-          }
-        }
-      }
-    }
+    const eventsByRow = hasEvents
+      ? this.#buildEventsByRow(evs, rows, cols, usingSegmentedEvents)
+      : null;
 
     const totalTiles = rows * cols;
     const dirtyCount = this.energyDirtyTiles ? this.energyDirtyTiles.size : 0;
@@ -5178,9 +5292,6 @@ export default class GridManager {
       dirtyCount < totalTiles &&
       dirtyCount / totalTiles <= ENERGY_SPARSE_SCAN_RATIO;
     const obstacleRowCounts = this.obstacleRowCounts;
-
-    let trackSparseDelta = false;
-    let deltaDirtyTiles = null;
 
     const grid = this.grid;
     const getDensityValue = (rowIndex, colIndex, directRow) => {
@@ -5505,43 +5616,12 @@ export default class GridManager {
       }
     };
 
-    trackSparseDelta = Boolean(deltaGrid) && preferSparse;
-
-    if (trackSparseDelta) {
-      deltaDirtyTiles =
-        this.#energyDeltaDirtyTiles ?? (this.#energyDeltaDirtyTiles = new Set());
-
-      if (!this.#energyDeltaLastSparse) {
-        for (let r = 0; r < rows; r++) {
-          const deltaRow = deltaGrid[r];
-
-          if (deltaRow) deltaRow.fill(0);
-        }
-      } else if (deltaDirtyTiles.size > 0) {
-        for (const key of deltaDirtyTiles) {
-          if (!Number.isFinite(key)) continue;
-
-          const row = Math.floor(key / cols);
-          const col = key % cols;
-          const deltaRow = deltaGrid[row];
-
-          if (deltaRow && col >= 0 && col < deltaRow.length) {
-            deltaRow[col] = 0;
-          }
-        }
-      }
-
-      deltaDirtyTiles.clear();
-      this.#energyDeltaLastSparse = true;
-    } else {
-      deltaDirtyTiles = null;
-
-      if (this.#energyDeltaDirtyTiles) {
-        this.#energyDeltaDirtyTiles.clear();
-      }
-
-      this.#energyDeltaLastSparse = false;
-    }
+    const { trackSparseDelta, deltaDirtyTiles } = this.#prepareSparseDeltaTracking(
+      deltaGrid,
+      preferSparse,
+      rows,
+      cols,
+    );
 
     let processedTileCount = 0;
     let strategy = "full-scan";
@@ -6108,25 +6188,7 @@ export default class GridManager {
       }
     }
 
-    if (segmentedEventCleanup) {
-      for (let i = 0; i < segmentedEventCleanup.length; i++) {
-        const event = segmentedEventCleanup[i];
-
-        if (!event) continue;
-
-        if (Object.hasOwn(event, SEGMENTED_EVENT_CONTRIBUTION_KEY)) {
-          try {
-            delete event[SEGMENTED_EVENT_CONTRIBUTION_KEY];
-          } catch {
-            event[SEGMENTED_EVENT_CONTRIBUTION_KEY] = undefined;
-          }
-        }
-
-        segmentedEventCleanup[i] = null;
-      }
-
-      segmentedEventCleanup.length = 0;
-    }
+    this.#cleanupSegmentedEventContributions(segmentedEventCleanup);
 
     if (profileEnabled) {
       const totalTime = now() - startTime;
@@ -7610,7 +7672,7 @@ export default class GridManager {
     const frameStart = TIMESTAMP_NOW();
     let obstacleLoopMs = 0;
     let cellLoopMs = 0;
-    let modeUsed = RenderStrategy.CANVAS;
+    let modeUsed;
     let cellStats = {
       processedTiles: 0,
       paintedCells: this.activeCells?.size ?? 0,
@@ -10410,7 +10472,6 @@ export default class GridManager {
 
         if (columnProcessed > 0) {
           processed += columnProcessed;
-          attemptedCachedScan = true;
         }
       }
 
