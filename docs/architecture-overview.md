@@ -41,6 +41,17 @@ This document captures how the Colourful Life simulation composes its core syste
 - Integrates with `SelectionManager` and `ReproductionZonePolicy` to respect curated reproduction
   areas, and with wall-contact penalties configured per DNA profile.
 - Reproduction candidate filtering flows through `ReproductionZonePolicy.filterSpawnCandidates`; `node scripts/profile-zone-filter.mjs` benchmarks the optimised path so large-zone layouts stay responsive.
+- `regenerateEnergyGrid` runs one energy pass and delegates the pass setup to
+  single-purpose helpers so each concern has a single owner:
+  `#resolveOccupantRegenBuffers` keeps the occupant regeneration buffers aligned
+  with the grid dimensions, `#buildEventsByRow` indexes active events by the rows
+  they touch, `#prepareSegmentedEventContributions` and
+  `#cleanupSegmentedEventContributions` own the cached per-event contribution
+  payload, `#createEventModifierResolver` maps the events affecting a tile to its
+  regeneration modifiers, and `#prepareSparseDeltaTracking` owns the delta
+  bookkeeping for the sparse scan strategy. The tile-evaluation core stays
+  inline so the benchmarked hot path keeps its allocation-free closure
+  captures.
 
 ### Cell
 
