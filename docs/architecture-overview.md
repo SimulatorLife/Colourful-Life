@@ -140,6 +140,10 @@ This document captures how the Colourful Life simulation composes its core syste
   canvas, including contextual legends such as the energy overlay's min/mean/max summary so observers can quickly gauge resource
   availability. Energy, density, and age heatmaps reuse offscreen tile surfaces between unchanged frames and invalidate from the
   simulation tick revision; environments without a blit-capable canvas retain the direct renderer.
+  The entry point stays a thin composition root: each layer lives in its own module under `src/ui/overlays/`
+  (`gridLines.js`, `selectionZones.js`, `lifeEventMarkers.js`, `gridStateOverlays.js`, `energyHeatmap.js`,
+  `densityHeatmap.js`, `ageHeatmap.js`, `fitnessHeatmap.js`) and shares the reusable tile cache in `overlayCache.js`
+  plus the scalar painter in `heatmapPainter.js`.
 - Selection tooling (`src/grid/selectionManager.js`) exposes reusable mating zones that gate reproduction.
 - `ReproductionZonePolicy` (`src/grid/reproductionZonePolicy.js`) keeps `GridManager`'s reproduction flow decoupled from the selection implementation by translating zone checks into simple allow/deny results.
 - `config.js` consolidates slider bounds, simulation defaults, and runtime-tunable constants such as diffusion and regeneration rates so UI and headless contexts remain in sync.
@@ -167,7 +171,7 @@ When running outside the browser:
 ## Extending the simulation
 
 - **New traits or behaviours** — Extend `genome.js` to encode the trait and add corresponding hooks in `Cell`/`InteractionSystem`.
-- **Additional overlays** — Export a renderer from `src/ui/overlays.js` and register it in `SimulationEngine`'s draw pipeline.
+- **Additional overlays** — Add a renderer under `src/ui/overlays/`, re-export it from `src/ui/overlays.js`, and register it in `SimulationEngine`'s draw pipeline.
 - **Alternative UIs** — Implement a UI adapter mirroring the methods documented in `createHeadlessUiManager` and pass it through `config.ui`.
 - **Data exports** — Subscribe to `SimulationEngine` events to stream metrics, leaderboard entries, or raw grid snapshots to external consumers.
 

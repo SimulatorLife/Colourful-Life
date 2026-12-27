@@ -204,7 +204,9 @@ variables for quick reference during onboarding.
   details.
 - Overlay utilities in [`src/ui/overlays.js`](../src/ui/overlays.js) describe
   their canvas options via JSDoc; follow the same pattern when extending the
-  overlay pipeline so rendering hooks remain self-documenting.
+  overlay pipeline so rendering hooks remain self-documenting. Individual layers
+  live in [`src/ui/overlays/`](../src/ui/overlays/) and are re-exported through
+  that entry point.
 - Periodically audit for missing docstrings by searching for `export function`
   / `export default` declarations. Add coverage before shipping changes so the
   codebase remains self-explanatory.
