@@ -34,6 +34,13 @@ where practical.
 
 ### Changed
 
+- Split the 2,777-line `src/ui/overlays.js` module into cohesive per-layer
+  modules under `src/ui/overlays/` — grid lines, selection zones, life-event
+  markers, grid-state shading, and the energy, density, age, and fitness
+  heatmaps — sharing a reusable tile cache (`overlayCache.js`) and scalar
+  painter (`heatmapPainter.js`). `src/ui/overlays.js` remains the public entry
+  point and re-exports the same API, so rendering behaviour, cache semantics,
+  and every existing import path are unchanged.
 - Relaxed the default offspring viability buffer to `1.09` after rerunning the
   40×40 headless probe (`PERF_INCLUDE_SIM=1 PERF_SIM_ROWS=40 PERF_SIM_COLS=40`
   `PERF_SIM_WARMUP=10 PERF_SIM_ITERATIONS=50 PERF_SIM_DENSITY=0.65 node`
