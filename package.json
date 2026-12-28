@@ -65,7 +65,7 @@
     "@eslint/js": "^10.0.1",
     "eslint": "^10.16.0",
     "eslint-config-prettier": "^10.1.8",
-    "globals": "^17.15.0",
+    "globals": "^17.15.1",
     "husky": "^9.1.7",
     "lint-staged": "^17.6.3",
     "parcel": "^2.16.4",
