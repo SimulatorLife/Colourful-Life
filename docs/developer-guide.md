@@ -208,6 +208,12 @@ variables for quick reference during onboarding.
 - Periodically audit for missing docstrings by searching for `export function`
   / `export default` declarations. Add coverage before shipping changes so the
   codebase remains self-explanatory.
+- The `src/utils/` exports are guarded by
+  [`test/utils.documentation.test.js`](../test/utils.documentation.test.js),
+  which fails when a shared helper lacks a JSDoc block, description,
+  `@returns` tag, or `@param` tag. Run it with
+  `pnpm test -- test/utils.documentation.test.js` after touching utility
+  modules.
 - When deprecating behaviour, call it out explicitly in the relevant docs and
   add TODOs that reference follow-up issues where appropriate.
 - Inline comments should explain **why** code exists, not rephrase what it

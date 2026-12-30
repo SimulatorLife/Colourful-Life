@@ -2,6 +2,18 @@
  * Primitive normalization helpers for coercing user-provided values into
  * predictable booleans.
  */
+
+/**
+ * Coerces a user-provided value into a boolean. Booleans pass through
+ * unchanged, numbers map to `true` when non-zero and finite, and strings
+ * accept the common truthy/falsy spellings before falling back to numeric
+ * coercion. Every other value resolves to the provided fallback.
+ *
+ * @param {unknown} candidate - Value to evaluate.
+ * @param {boolean} [fallback=false] - Replacement used when the candidate
+ *   cannot be interpreted.
+ * @returns {boolean} Normalized boolean value.
+ */
 export function coerceBoolean(candidate, fallback = false) {
   const normalizedFallback = Boolean(fallback);
 

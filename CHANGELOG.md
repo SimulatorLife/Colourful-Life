@@ -31,6 +31,7 @@ where practical.
 - README guidance for embedding and headless automation, plus repository layout notes covering the engine environment adapters and shared utilities.
 - Architecture overview coverage for the environment adapters and life event summaries to keep subsystem documentation aligned with the current UI.
 - JSDoc coverage for the canvas/timing environment helpers so every exported function documents its contract for browser and headless consumers.
+- JSDoc coverage for the shared `src/utils/` exports so every helper documents its parameters, defaults, and return shapes, backed by a regression test that keeps the utility modules aligned with the developer guide's documentation conventions.
 
 ### Changed
 

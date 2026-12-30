@@ -1,20 +1,20 @@
 import { resolveNonEmptyString } from "./primitives.js";
 
 /**
- * Determines whether a value is a usable cell-like object.
- *
- * @param {unknown} cell
- * @returns {cell is object}
- */
-export function isCellLike(cell) {
-  return cell != null && typeof cell === "object";
-}
-
-/**
  * Shared helpers for working with cell entities without creating dependencies
  * on the heavier simulation modules. Utility consumers can safely extract
  * presentation-friendly properties while keeping feature modules decoupled.
  */
+
+/**
+ * Determines whether a value is a usable cell-like object.
+ *
+ * @param {unknown} cell - Candidate value to inspect.
+ * @returns {cell is object} `true` when the candidate is a non-null object.
+ */
+export function isCellLike(cell) {
+  return cell != null && typeof cell === "object";
+}
 
 /**
  * Resolves the display colour for a cell by preferring the runtime `color`
