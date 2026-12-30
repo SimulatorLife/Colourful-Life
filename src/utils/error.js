@@ -50,6 +50,15 @@ function rememberWarnOnceKey(key) {
   warnedMessages.add(key);
 }
 
+/**
+ * Default reporter used by {@link invokeWithErrorBoundary} when the caller
+ * does not supply one. Empty messages are skipped so the boundary never logs
+ * ambiguous entries, and the optional error payload is forwarded for context.
+ *
+ * @param {string} message - Description of the failure that was trapped.
+ * @param {unknown} [error] - Optional error-like payload forwarded for context.
+ * @returns {void}
+ */
 const defaultErrorReporter = (message, error) => {
   if (typeof message !== "string" || message.length === 0) return;
 
@@ -145,6 +154,16 @@ export function warnOnce(message, error) {
   logWithOptionalError("warn", message, error);
 }
 
+/**
+ * Resets the `warnOnce` bookkeeping so subsequent calls start from a clean
+ * slate. Exposed for test suites that need deterministic dedupe behaviour
+ * between assertions; production code should never call it.
+ *
+ * @param {Object} [options]
+ * @param {number} [options.limit] - Maximum number of warning keys retained in
+ *   the dedupe ring buffer. Defaults to the module's configured limit.
+ * @returns {void}
+ */
 export function __dangerousResetWarnOnce({ limit } = {}) {
   if (limit == null) {
     resetWarnOnceState(WARN_ONCE_LIMIT_DEFAULT);
@@ -155,6 +174,13 @@ export function __dangerousResetWarnOnce({ limit } = {}) {
   resetWarnOnceState(limit);
 }
 
+/**
+ * Reports how many distinct warning keys the `warnOnce` helper currently
+ * tracks. Exposed for test suites that assert dedupe bookkeeping; production
+ * code should never call it.
+ *
+ * @returns {number} Count of remembered warning keys.
+ */
 export function __dangerousGetWarnOnceSize() {
   return warnedMessages.size;
 }

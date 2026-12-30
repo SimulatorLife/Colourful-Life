@@ -50,8 +50,18 @@ const PACK_RGBA32 = (() => {
   return null;
 })();
 
+/**
+ * Indicates whether the host exposes typed arrays that allow colours to be
+ * packed into a single 32-bit integer. Renderers use the packed value as a
+ * fast path and fall back to RGBA channels when packing is unavailable.
+ */
 export const supportsPackedColor = Boolean(PACK_RGBA32);
 
+/**
+ * Shared sentinel returned whenever a colour cannot be parsed. It matches the
+ * transparent colour so renderers can treat "invalid" and "transparent" the
+ * same way.
+ */
 export const EMPTY_COLOR_RECORD = Object.freeze({
   rgba: EMPTY_RGBA,
   packed: PACK_RGBA32 ? PACK_RGBA32(0, 0, 0, 0) : 0,
@@ -259,6 +269,17 @@ export function resolveColorRecord(color) {
   return rememberColor(normalized, record, true);
 }
 
+/**
+ * Resolves the `{rgba, packed}` colour record for a cell-like object, reading
+ * its `color` field when present. Records are memoized per cell instance so
+ * repeated lookups during rendering avoid re-parsing the same colour string,
+ * and the memo entry is refreshed whenever the cell's colour changes.
+ *
+ * @param {object | null | undefined} cell - Candidate cell-like object.
+ * @returns {{rgba:readonly number[],packed:number}} Normalized colour
+ *   descriptor, or the shared `EMPTY_COLOR_RECORD` sentinel when the cell has
+ *   no usable colour.
+ */
 export function resolveCellColorRecord(cell) {
   if (!isCellLike(cell)) {
     return EMPTY_COLOR_RECORD;
