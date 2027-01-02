@@ -15,7 +15,7 @@ import {
   applyIntervalFloor,
 } from "../src/utils/math.js";
 import { coerceBoolean, resolveNonEmptyString } from "../src/utils/primitives.js";
-import { resolveCellColor } from "../src/utils/cell.js";
+import { isCellLike, resolveCellColor } from "../src/utils/cell.js";
 import { cloneTracePayload, toPlainObject } from "../src/utils/object.js";
 import {
   createRankedBuffer,
@@ -151,6 +151,18 @@ test("resolveNonEmptyString filters out blank or non-string values", () => {
   assert.is(resolveNonEmptyString(undefined), null);
 });
 
+test("isCellLike accepts objects and rejects primitives and nullish values", () => {
+  assert.ok(isCellLike({}));
+  assert.ok(isCellLike({ color: "#fff" }));
+  assert.ok(isCellLike([]), "arrays are objects and count as cell-like");
+
+  assert.not.ok(isCellLike(null));
+  assert.not.ok(isCellLike(undefined));
+  assert.not.ok(isCellLike("cell"));
+  assert.not.ok(isCellLike(42));
+  assert.not.ok(isCellLike(true));
+});
+
 test("resolveCellColor falls back to DNA color when runtime color is blank", () => {
   const dna = { toColor: () => "#abcdef" };
   const cell = { color: "   ", dna };
@@ -159,6 +171,33 @@ test("resolveCellColor falls back to DNA color when runtime color is blank", () 
     resolveCellColor(cell),
     "#abcdef",
     "whitespace color strings should not block DNA fallback",
+  );
+});
+
+test("resolveCellColor prefers an explicit non-blank color over DNA", () => {
+  const dna = { toColor: () => "#000000" };
+  const cell = { color: "#ff00ff", dna };
+
+  assert.is(resolveCellColor(cell), "#ff00ff");
+});
+
+test("resolveCellColor returns null for non-cell-like input", () => {
+  assert.is(resolveCellColor(null), null);
+  assert.is(resolveCellColor(undefined), null);
+  assert.is(resolveCellColor("not-a-cell"), null);
+});
+
+test("resolveCellColor returns null when no color source is available", () => {
+  assert.is(resolveCellColor({}), null, "missing color and dna yields null");
+  assert.is(
+    resolveCellColor({ dna: {} }),
+    null,
+    "dna without a toColor function yields null",
+  );
+  assert.is(
+    resolveCellColor({ color: "", dna: { toColor: () => "   " } }),
+    null,
+    "blank DNA colors do not mask as a valid result",
   );
 });
 
