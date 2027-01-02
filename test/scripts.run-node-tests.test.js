@@ -3,6 +3,7 @@ import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import {
   expandTestTargets,
   normalizeTestRunnerArgs,
@@ -10,6 +11,23 @@ import {
 } from "../scripts/run-node-tests.mjs";
 
 const { resolveSignalExitCode, hasReporterFlag } = __test__;
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+// `expandTestTargets` resolves paths against the current working directory, so
+// these assertions must run from the repository root regardless of where the
+// test runner was launched. The original directory is always restored.
+async function withRepoRootCwd(run) {
+  const originalCwd = process.cwd();
+
+  process.chdir(repoRoot);
+
+  try {
+    return await run();
+  } finally {
+    process.chdir(originalCwd);
+  }
+}
 
 test("normalizeTestRunnerArgs enables the opt-in benchmark", () => {
   const result = normalizeTestRunnerArgs(["--benchmark", "test/utils.test.js"]);
@@ -129,7 +147,7 @@ test("normalizeTestRunnerArgs supports inline runTestsByPath assignments", () =>
 });
 
 test("expandTestTargets defaults to the repository test directory", async () => {
-  const targets = await expandTestTargets();
+  const targets = await withRepoRootCwd(() => expandTestTargets());
 
   assert.ok(
     Array.isArray(targets) && targets.length > 0,
@@ -184,7 +202,7 @@ test("expandTestTargets resolves directory arguments to contained test files", a
     await writeFile(beta, "import test from 'node:test'; test('beta', () => {});");
     await writeFile(gamma, "export const noop = () => {};");
 
-    const targets = await expandTestTargets([customTestDir]);
+    const targets = await withRepoRootCwd(() => expandTestTargets([customTestDir]));
     const expected = new Set([alpha, beta]);
 
     assert.strictEqual(targets.length, expected.size);

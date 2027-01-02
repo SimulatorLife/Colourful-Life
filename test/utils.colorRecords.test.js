@@ -1,12 +1,15 @@
 import { assert, test } from "#tests/harness";
 
+// The color helpers keep module-level caches, so each case loads its own
+// module instance to stay independent of the others. A monotonic counter keeps
+// those instances unique without depending on wall-clock time or randomness.
+let moduleInstanceCounter = 0;
+
 async function loadColorRecordsModule(label) {
   const moduleUrl = new URL("../src/utils/colorRecords.js", import.meta.url);
 
-  moduleUrl.searchParams.set(
-    "case",
-    `${label}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`,
-  );
+  moduleInstanceCounter += 1;
+  moduleUrl.searchParams.set("case", `${label}-${moduleInstanceCounter}`);
 
   return import(moduleUrl.href);
 }
